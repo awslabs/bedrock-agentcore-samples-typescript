@@ -27,7 +27,7 @@ const app = new BedrockAgentCoreApp({
         prompt: request.prompt,
         options: {
           model: 'global.anthropic.claude-haiku-5-5',
-          env: { ...process.env, CLAUDE_CODE_USE_BEDROCK: '1' },
+          env: { ...process.env, CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
           // Only the calculator: no built-in Claude Code tools, and no settings read from the machine
           tools: [],
           settingSources: [],

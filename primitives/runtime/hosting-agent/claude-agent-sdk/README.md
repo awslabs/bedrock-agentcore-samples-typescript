@@ -37,7 +37,7 @@ const app = new BedrockAgentCoreApp({
         prompt: request.prompt,
         options: {
           model: 'global.anthropic.claude-haiku-5-5',
-          env: { ...process.env, CLAUDE_CODE_USE_BEDROCK: '1' },
+          env: { ...process.env, CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
           // Only the calculator: no built-in Claude Code tools, and no settings read from the machine
           tools: [],
           settingSources: [],
@@ -65,9 +65,10 @@ const app = new BedrockAgentCoreApp({
 })
 ```
 
-The SDK runs the Claude Code binary it ships with, and `CLAUDE_CODE_USE_BEDROCK` sends its model calls to Amazon
-Bedrock with the runtime's credentials. `tools: []` turns off the built-in Claude Code tools (Bash, Read, Edit and the
-rest), so the calculator, served from an in-process MCP server, is the agent's only tool. `resume` continues the
+The SDK runs the Claude Code binary it ships with, and `CLAUDE_CODE_USE_BEDROCK` sends its model calls to Amazon Bedrock
+with the runtime's credentials. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` turns off Claude Code's other network calls,
+such as feedback surveys and update checks. `tools: []` turns off the built-in Claude Code tools (Bash, Read, Edit and
+the rest), so the calculator, served from an in-process MCP server, is the agent's only tool. `resume` continues the
 previous turn's session, so the agent remembers the conversation.
 
 → [Full source](./app/agent/main.ts)
