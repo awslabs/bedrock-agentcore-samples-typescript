@@ -1,5 +1,5 @@
 {
-  "name": "hosting-agent-claude-agent",
+  "name": "hosting-agent-claude-agent-sdk",
   "version": "1.0.0",
   "private": true,
   "type": "module",

@@ -1,5 +1,5 @@
 {
-  "name": "HostingAgentClaudeAgent",
+  "name": "HostingAgentClaudeSdk",
   "version": 2,
   "managedBy": "CDK",
   "runtimes": [

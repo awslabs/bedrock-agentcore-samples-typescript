@@ -3,21 +3,6 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { BedrockAgentCoreApp } from 'bedrock-agentcore/runtime'
 import { z } from 'zod'
 
-type Operation = 'add' | 'subtract' | 'multiply' | 'divide'
-
-function calculate(operation: Operation, a: number, b: number): number {
-  switch (operation) {
-    case 'add':
-      return a + b
-    case 'subtract':
-      return a - b
-    case 'multiply':
-      return a * b
-    case 'divide':
-      return a / b
-  }
-}
-
 const calculator = tool(
   'calculator',
   'Performs basic arithmetic',
@@ -26,12 +11,11 @@ const calculator = tool(
     a: z.number(),
     b: z.number(),
   },
-  async ({ operation, a, b }): Promise<CallToolResult> => ({
-    content: [{ type: 'text', text: String(calculate(operation, a, b)) }],
-  })
+  async ({ operation, a, b }): Promise<CallToolResult> => {
+    const result = { add: a + b, subtract: a - b, multiply: a * b, divide: a / b }[operation]
+    return { content: [{ type: 'text', text: String(result) }] }
+  }
 )
-
-const tools = createSdkMcpServer({ name: 'tools', tools: [calculator] })
 
 let sessionId: string | undefined
 
@@ -43,15 +27,12 @@ const app = new BedrockAgentCoreApp({
         prompt: request.prompt,
         options: {
           model: 'global.anthropic.claude-haiku-5-5',
-          env: {
-            ...process.env,
-            CLAUDE_CODE_USE_BEDROCK: '1',
-            AWS_REGION: process.env['AWS_REGION'] ?? 'us-east-1',
-          },
+          env: { ...process.env, CLAUDE_CODE_USE_BEDROCK: '1' },
+          // Only the calculator: no built-in Claude Code tools, and no settings read from the machine
           tools: [],
-          mcpServers: { tools },
-          allowedTools: ['mcp__tools__calculator'],
           settingSources: [],
+          mcpServers: { tools: createSdkMcpServer({ name: 'tools', tools: [calculator] }) },
+          allowedTools: ['mcp__tools__calculator'],
           includePartialMessages: true,
           resume: sessionId,
         },
@@ -65,7 +46,7 @@ const app = new BedrockAgentCoreApp({
         ) {
           yield { event: 'message', data: { text: message.event.delta.text } }
         }
-        if (message.type === 'result' && message.subtype === 'success') {
+        if (message.type === 'result') {
           sessionId = message.session_id
         }
       }
