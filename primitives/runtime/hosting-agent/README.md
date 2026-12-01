@@ -12,10 +12,11 @@ back.
 
 ## Samples
 
-| Sample                    | What it shows                                 |
-| ------------------------- | --------------------------------------------- |
-| [strands](./strands/)     | A Strands Agents agent with a calculator tool |
-| [vercel-ai](./vercel-ai/) | A Vercel AI SDK agent with a calculator tool  |
+| Sample                                  | What it shows                                   |
+| --------------------------------------- | ----------------------------------------------- |
+| [strands](./strands/)                   | A Strands Agents agent with a calculator tool   |
+| [vercel-ai](./vercel-ai/)               | A Vercel AI SDK agent with a calculator tool    |
+| [claude-agent-sdk](./claude-agent-sdk/) | A Claude Agent SDK agent with a calculator tool |
 
 ## The Agent
 
@@ -83,10 +84,33 @@ conversation.
 
 → [Full source](./vercel-ai/app/agent/main.ts)
 
+### Claude Agent SDK
+
+```typescript
+const messages = query({
+  prompt: request.prompt,
+  options: {
+    model: 'global.anthropic.claude-haiku-5-5',
+    env: { ...process.env, CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+    // Only the calculator: no built-in Claude Code tools, and no settings read from the machine
+    tools: [],
+    settingSources: [],
+    mcpServers: { tools: createSdkMcpServer({ name: 'tools', tools: [calculator] }) },
+    allowedTools: ['mcp__tools__calculator'],
+    includePartialMessages: true,
+    resume: sessionId,
+  },
+})
+```
+
+The SDK runs a Claude Code binary, so this sample deploys as a container, built from its `Dockerfile`.
+
+→ [Full source](./claude-agent-sdk/app/agent/main.ts)
+
 ## Quick Start
 
 ```bash
-cd strands  # or vercel-ai
+cd strands  # or vercel-ai, claude-agent-sdk
 agentcore dev
 ```
 

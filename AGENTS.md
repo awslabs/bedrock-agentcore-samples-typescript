@@ -8,6 +8,9 @@ show how the SDK simplifies building and running AI agents, with the TypeScript 
 - Strands Agents SDK
 - Vercel AI SDK
 
+The hosting samples also show the Claude Agent SDK. The SDK has no tool or memory integrations for it, so it appears
+only under hosting.
+
 ### Capabilities Covered
 
 - **Hosting an agent** — Deploy an agent to AgentCore Runtime and stream its responses
@@ -123,7 +126,7 @@ The repository is organized into two main categories:
 Focused examples demonstrating individual AgentCore capabilities:
 
 - **`primitives/runtime/`** — Core runtime features
-  - Hosting agents with Strands and Vercel AI SDK
+  - Hosting agents with Strands, Vercel AI SDK and Claude Agent SDK
   - Bidirectional streaming (WebSocket)
   - Async long-running agents
 - **`primitives/identity/`** — Authentication and authorization
