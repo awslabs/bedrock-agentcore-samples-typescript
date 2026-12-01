@@ -19,7 +19,7 @@ npm install -g @aws/agentcore
 
 ```
 a2a/
-├── app/agent/          # The agent: main.ts, client.ts, package.json
+├── app/agent/          # The agent: main.ts, package.json
 └── agentcore/
     ├── agentcore.json  # Runtime configuration read by the AgentCore CLI (protocol: A2A)
     └── cdk/            # CDK app the CLI deploys
@@ -31,8 +31,23 @@ The agent is the same calculator agent as the HTTP [Vercel AI hosting sample](..
 `serveA2A` and advertises an A2A agent card built by `buildAgentCard`:
 
 ```typescript
+const executor: AgentExecutor = {
+  execute: async ({ userMessage, contextId }, eventBus) => {
+    const prompt = userMessage.parts.map((part) => (part.content?.$case === 'text' ? part.content.value : '')).join('')
+    const { text } = await agent.generate({ prompt })
+
+    eventBus.publish(
+      AgentEvent.message(
+        Message.fromJSON({ messageId: randomUUID(), contextId, role: 'ROLE_AGENT', parts: [{ text }] })
+      )
+    )
+    eventBus.finished()
+  },
+  cancelTask: async () => {},
+}
+
 await serveA2A({
-  executor: new CalculatorAgentExecutor(),
+  executor,
   agentCard: buildAgentCard({
     name: 'Calculator agent',
     description: 'A Vercel AI SDK agent with a calculator tool, served over the A2A protocol on AgentCore Runtime.',
@@ -45,19 +60,23 @@ await serveA2A({
         examples: ['What is 25 * 4?'],
       },
     ],
-    port,
   }),
-  port,
   host: '0.0.0.0',
 })
 ```
 
 `serveA2A` implements the AgentCore A2A contract: JSON-RPC 2.0 at `POST /`, the agent card at
-`GET /.well-known/agent-card.json`, and `GET /ping`. When `AGENTCORE_RUNTIME_URL` is set (on a deployed runtime),
-`buildAgentCard` rewrites the card's JSON-RPC URL so clients are not sent a localhost address.
+`GET /.well-known/agent-card.json`, and `GET /ping`. It listens on port 9000 by default. When
+`AGENTCORE_RUNTIME_URL` is set (on a deployed runtime), `buildAgentCard` rewrites the card's JSON-RPC URL so
+clients are not sent a localhost address.
 
-The executor implements `@a2a-js/sdk`'s `AgentExecutor`: it turns the user message into a prompt, streams the Vercel AI
-SDK agent, and publishes the reply as a completed A2A task.
+A2A lets an agent reply with a single message instead of a task, so the executor publishes that message and
+finishes. The sample keeps the Vercel AI SDK and `express`.
+
+`bedrock-agentcore`'s `serveA2A` path depends on `@a2a-js/sdk` 1.x. The TypeScript Strands Agents SDK's own A2A
+module (`@strands-agents/sdk/a2a`) still requires `@a2a-js/sdk` 0.3.x, so the two cannot share one
+`package.json` — `npm install` fails with `ERESOLVE`. This sample uses Vercel AI SDK and `serveA2A`; do not add
+`@strands-agents/sdk` here. Keep a Strands A2A server in a separate package if you need both.
 
 → [Full source](./app/agent/main.ts)
 
@@ -67,25 +86,17 @@ SDK agent, and publishes the reply as a completed A2A task.
 agentcore dev
 ```
 
-The first run installs the agent's dependencies. In a second terminal, inspect the agent card and send it a task with
-the sample client:
-
-```bash
-npm install --prefix app/agent
-npx --prefix app/agent tsx app/agent/client.ts --prompt "What is 25 * 4?"
-```
-
-Or, from `app/agent`:
-
-```bash
-npx tsx client.ts --prompt "What is 25 * 4?"
-```
-
-The client prints the card from `GET /.well-known/agent-card.json`, then sends a `message/send` request. You can also
-fetch the card directly:
+The first run installs the agent's dependencies. In a second terminal, fetch the agent card or send a
+`message/send` request. The runtime passes A2A requests through unchanged, so `agentcore invoke` needs a
+JSON-RPC `message/send` body:
 
 ```bash
 curl http://127.0.0.1:9000/.well-known/agent-card.json
+
+agentcore invoke --runtime agent --local --payload '{
+  "jsonrpc": "2.0", "id": 1, "method": "message/send",
+  "params": { "message": { "role": "user", "messageId": "1", "parts": [{ "kind": "text", "text": "What is 25 * 4?" }] } }
+}'
 ```
 
 A local card looks like this (trimmed). Once deployed, `buildAgentCard` rewrites the JSON-RPC URLs to the runtime
@@ -111,15 +122,6 @@ URL:
 }
 ```
 
-Prefer a lower-level invoke? A2A listens on port 9000:
-
-```bash
-agentcore invoke --runtime agent --local --payload '{"prompt": "What is 25 * 4?"}'
-```
-
-`agentcore invoke` is convenient for a smoke test. The TypeScript client is the A2A-native path: it reads the card and
-sends a protocol task.
-
 ## Deploy
 
 ```bash
@@ -132,19 +134,13 @@ agentcore deploy
 call Bedrock models. Callers also need `bedrock-agentcore:GetAgentCard` to fetch the card through the runtime endpoint,
 in addition to `bedrock-agentcore:InvokeAgentRuntime`.
 
-After deploy, send a task with the same client, passing the runtime ARN (the client builds the invocation URL with
-`buildRuntimeUrl` and signs requests with SigV4):
+After deploy, invoke with the same `message/send` body:
 
 ```bash
-npx --prefix app/agent tsx app/agent/client.ts \
-  --runtime-arn "<runtime-arn>" \
-  --prompt "What is 25 * 4?"
-```
-
-Or:
-
-```bash
-agentcore invoke --runtime agent --payload '{"prompt": "What is 25 * 4?"}'
+agentcore invoke --runtime agent --payload '{
+  "jsonrpc": "2.0", "id": 1, "method": "message/send",
+  "params": { "message": { "role": "user", "messageId": "1", "parts": [{ "kind": "text", "text": "What is 25 * 4?" }] } }
+}'
 ```
 
 ## Clean Up

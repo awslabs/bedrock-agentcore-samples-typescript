@@ -1,6 +1,6 @@
-import type { Message } from '@a2a-js/sdk'
-import { Role, TaskState } from '@a2a-js/sdk'
-import type { AgentExecutor, ExecutionEventBus, RequestContext } from '@a2a-js/sdk/server'
+import { randomUUID } from 'node:crypto'
+import { Message } from '@a2a-js/sdk'
+import type { AgentExecutor } from '@a2a-js/sdk/server'
 import { AgentEvent } from '@a2a-js/sdk/server'
 import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock'
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers'
@@ -39,157 +39,28 @@ const agent = new ToolLoopAgent({
   tools: { calculator },
 })
 
-function textFromMessage(message: Message): string {
-  return message.parts
-    .map((part) => (part.content?.$case === 'text' ? part.content.value : ''))
-    .join('')
-    .trim()
-}
+const executor: AgentExecutor = {
+  execute: async ({ userMessage, contextId }, eventBus) => {
+    const prompt = userMessage.parts.map((part) => (part.content?.$case === 'text' ? part.content.value : '')).join('')
+    const { text } = await agent.generate({ prompt })
 
-function textPart(text: string): Message['parts'][number] {
-  return {
-    content: { $case: 'text', value: text },
-    metadata: undefined,
-    filename: '',
-    mediaType: 'text/plain',
-  }
-}
-
-async function collectAgentText(prompt: string): Promise<string> {
-  const stream = await agent.stream({ messages: [{ role: 'user', content: prompt }] })
-  let text = ''
-  for await (const chunk of stream.textStream) {
-    text += chunk
-  }
-  return text
-}
-
-class CalculatorAgentExecutor implements AgentExecutor {
-  private readonly cancelledTasks = new Set<string>()
-
-  cancelTask = async (taskId: string, _eventBus: ExecutionEventBus): Promise<void> => {
-    this.cancelledTasks.add(taskId)
-  }
-
-  async execute(requestContext: RequestContext, eventBus: ExecutionEventBus): Promise<void> {
-    const { taskId, contextId, userMessage, task: existingTask } = requestContext
-    const now = (): string => new Date().toISOString()
-
-    try {
-      eventBus.publish(
-        AgentEvent.task(
-          existingTask ?? {
-            id: taskId,
-            contextId,
-            status: {
-              state: TaskState.TASK_STATE_SUBMITTED,
-              timestamp: now(),
-              message: undefined,
-            },
-            artifacts: [],
-            history: [userMessage],
-            metadata: userMessage.metadata,
-          }
-        )
-      )
-
-      eventBus.publish(
-        AgentEvent.statusUpdate({
-          taskId,
+    eventBus.publish(
+      AgentEvent.message(
+        Message.fromJSON({
+          messageId: randomUUID(),
           contextId,
-          status: {
-            state: TaskState.TASK_STATE_WORKING,
-            timestamp: now(),
-            message: {
-              role: Role.ROLE_AGENT,
-              messageId: crypto.randomUUID(),
-              parts: [textPart('Working on your request')],
-              taskId,
-              contextId,
-              extensions: [],
-              metadata: {},
-              referenceTaskIds: [],
-            },
-          },
-          metadata: {},
+          role: 'ROLE_AGENT',
+          parts: [{ text }],
         })
       )
-
-      if (this.cancelledTasks.has(taskId)) {
-        eventBus.publish(
-          AgentEvent.statusUpdate({
-            taskId,
-            contextId,
-            status: {
-              state: TaskState.TASK_STATE_CANCELED,
-              timestamp: now(),
-              message: undefined,
-            },
-            metadata: {},
-          })
-        )
-        return
-      }
-
-      const prompt = textFromMessage(userMessage)
-      const reply = prompt ? await collectAgentText(prompt) : 'Send a text message, for example "What is 25 * 4?"'
-
-      if (this.cancelledTasks.has(taskId)) {
-        eventBus.publish(
-          AgentEvent.statusUpdate({
-            taskId,
-            contextId,
-            status: {
-              state: TaskState.TASK_STATE_CANCELED,
-              timestamp: now(),
-              message: undefined,
-            },
-            metadata: {},
-          })
-        )
-        return
-      }
-
-      eventBus.publish(
-        AgentEvent.artifactUpdate({
-          taskId,
-          contextId,
-          artifact: {
-            artifactId: crypto.randomUUID(),
-            name: 'Result',
-            description: 'The agent response',
-            parts: [textPart(reply)],
-            metadata: undefined,
-            extensions: [],
-          },
-          lastChunk: true,
-          append: false,
-          metadata: undefined,
-        })
-      )
-
-      eventBus.publish(
-        AgentEvent.statusUpdate({
-          taskId,
-          contextId,
-          status: {
-            state: TaskState.TASK_STATE_COMPLETED,
-            timestamp: now(),
-            message: undefined,
-          },
-          metadata: undefined,
-        })
-      )
-    } finally {
-      this.cancelledTasks.delete(taskId)
-    }
-  }
+    )
+    eventBus.finished()
+  },
+  cancelTask: async () => {},
 }
-
-const port = Number(process.env['A2A_PORT'] ?? process.env['PORT'] ?? 9000)
 
 void serveA2A({
-  executor: new CalculatorAgentExecutor(),
+  executor,
   agentCard: buildAgentCard({
     name: 'Calculator agent',
     description: 'A Vercel AI SDK agent with a calculator tool, served over the A2A protocol on AgentCore Runtime.',
@@ -202,9 +73,7 @@ void serveA2A({
         examples: ['What is 25 * 4?'],
       },
     ],
-    port,
   }),
-  port,
   // AgentCore Runtime (CodeZip) does not create /.dockerenv, and the platform
   // health-checks 0.0.0.0:9000. agentcore dev also expects that address.
   host: '0.0.0.0',
